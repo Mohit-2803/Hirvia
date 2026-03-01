@@ -1,0 +1,397 @@
+// server/prisma/schema.prisma
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ==========================================
+// 1. AUTH & USERS (Better Auth Standard)
+// ==========================================
+
+model User {
+  id            String   @id @default(uuid())
+  name          String // Acts as First Name
+  email         String   @unique
+  emailVerified Boolean  @default(false)
+  image         String?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  // Custom Fields for HRMS (Core)
+  role          Role      @default(EMPLOYEE)
+  phone         String?
+  address       String?
+  dateOfBirth   DateTime?
+  joiningDate   DateTime? @default(now())
+  employeeId    String?   @unique // e.g., EN110625017
+  designation   String? // e.g., Junior Developer
+  middleName    String?
+  lastName      String?
+  gender        String? // Male, Female, Other
+  maritalStatus String? // Unmarried, Married
+  bloodGroup    String? // e.g., B-
+  placeOfBirth  String? // e.g., Didwana, Rajasthan
+  nationality   String?   @default("Indian")
+  location      String? // e.g., Surat
+
+  // Address Fields
+  currentStreet    String?
+  currentCity      String?
+  currentState     String?
+  currentPincode   String?
+  currentCountry   String? @default("India")
+  permanentStreet  String?
+  permanentCity    String?
+  permanentState   String?
+  permanentPincode String?
+  permanentCountry String? @default("India")
+
+  // Contact & Social Fields
+  alternatePhone String?
+  personalEmail  String?
+  linkedin       String?
+  github         String?
+  twitter        String?
+  instagram      String?
+  portfolio      String?
+
+  // Experience Fields
+  experienceLevel       String? @default("Fresher") // "Fresher" or "Experienced"
+  totalExperienceYears  String?
+  totalExperienceMonths String?
+
+  // ========================================
+
+  // Relations
+  sessions     Session[]
+  accounts     Account[]
+  departmentId String?
+  department   Department? @relation(fields: [departmentId], references: [id])
+
+  attendance     Attendance[]
+  leaves         LeaveRequest[]
+  payrolls       Payroll[]
+  documents      Document[]
+  activityLogs   ActivityLog[]
+  familyMembers  FamilyMember[]
+  educations     Education[]
+  certifications Certification[]
+  experiences    Experience[]
+}
+
+model Session {
+  id        String   @id
+  userId    String
+  token     String
+  expiresAt DateTime
+  ipAddress String?
+  userAgent String?
+  createdAt DateTime
+  updatedAt DateTime
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model Account {
+  id           String    @id
+  userId       String
+  accountId    String
+  providerId   String
+  accessToken  String?
+  refreshToken String?
+  expiresAt    DateTime?
+  password     String?
+  createdAt    DateTime
+  updatedAt    DateTime
+  user         User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model Verification {
+  id         String    @id
+  identifier String
+  value      String
+  expiresAt  DateTime
+  createdAt  DateTime?
+  updatedAt  DateTime?
+}
+
+// ==========================================
+// 2. COMPANY STRUCTURE
+// ==========================================
+
+model Department {
+  id    String @id @default(uuid())
+  name  String @unique // e.g., "Engineering", "HR"
+  users User[]
+}
+
+// ==========================================
+// 3. ATTENDANCE & LEAVES
+// ==========================================
+
+model Attendance {
+  id         String           @id @default(uuid())
+  date       DateTime         @default(now()) // The specific day
+  checkIn    DateTime?
+  checkOut   DateTime?
+  totalHours Float? // Calculated on checkout
+  status     AttendanceStatus @default(ABSENT)
+
+  userId String
+  user   User   @relation(fields: [userId], references: [id])
+
+  @@unique([userId, date]) // One attendance record per user per day
+}
+
+model LeaveRequest {
+  id              String      @id @default(uuid())
+  type            LeaveType
+  startDate       DateTime
+  endDate         DateTime
+  reason          String
+  status          LeaveStatus @default(PENDING)
+  rejectionReason String?
+
+  userId String
+  user   User   @relation(fields: [userId], references: [id])
+}
+
+// ==========================================
+// 4. PAYROLL & DOCUMENTS
+// ==========================================
+
+model Payroll {
+  id          String        @id @default(uuid())
+  month       String // e.g., "October 2025"
+  basicSalary Float
+  allowances  Float         @default(0)
+  deductions  Float         @default(0)
+  netSalary   Float
+  status      PayrollStatus @default(PENDING)
+  paymentDate DateTime?
+
+  userId String
+  user   User   @relation(fields: [userId], references: [id])
+}
+
+model Document {
+  id   String @id @default(uuid())
+  name String // e.g., "Resume", "Contract"
+  url  String // UploadThing URL
+  type String // PDF, JPG
+
+  userId String
+  user   User   @relation(fields: [userId], references: [id])
+}
+
+// ==========================================
+// 5. ACTIVITY LOGS
+// ==========================================
+
+model ActivityLog {
+  id          String         @id @default(uuid())
+  action      ActivityAction
+  description String // Human-readable description, e.g. "Updated profile photo"
+  ipAddress   String? // IP address of the request
+  userAgent   String? // Browser/device info
+  metadata    Json? // Any extra context (e.g., changed fields, old/new values)
+  createdAt   DateTime       @default(now())
+
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([createdAt])
+}
+
+// ==========================================
+// 6. RECRUITMENT (ATS)
+// ==========================================
+
+model Job {
+  id          String      @id @default(uuid())
+  title       String
+  description String
+  location    String
+  salaryRange String
+  status      JobStatus   @default(OPEN)
+  candidates  Candidate[]
+}
+
+model Candidate {
+  id        String          @id @default(uuid())
+  name      String
+  email     String
+  resumeUrl String
+  status    CandidateStatus @default(APPLIED)
+
+  jobId String
+  job   Job    @relation(fields: [jobId], references: [id])
+}
+
+// ==========================================
+// 7. FAMILY MEMBERS
+// ==========================================
+
+model FamilyMember {
+  id           String    @id @default(uuid())
+  relationship String // "Father", "Mother", "Spouse", "Child"
+  name         String
+  gender       String // "Male", "Female", "Other"
+  dateOfBirth  DateTime?
+  occupation   String?
+  mobile       String?
+  aadhaar      String?
+  isLate       Boolean   @default(false)
+  isHandicap   Boolean   @default(false)
+
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+// ==========================================
+// 8. EDUCATION & CERTIFICATION
+// ==========================================
+
+model Education {
+  id           String  @id @default(uuid())
+  degree       String?
+  institution  String?
+  fieldOfStudy String?
+  startYear    String?
+  endYear      String?
+  grade        String?
+  attachment   String? // URL of uploaded file
+
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model Certification {
+  id             String  @id @default(uuid())
+  name           String?
+  issuingOrg     String?
+  issueDate      String?
+  expirationDate String?
+  credentialId   String?
+  credentialUrl  String?
+  attachment     String? // URL of uploaded file
+
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+// ==========================================
+// 9. EXPERIENCE
+// ==========================================
+
+model Experience {
+  id          String  @id @default(uuid())
+  companyName String?
+  department  String?
+  jobTitle    String?
+  startDate   String?
+  endDate     String?
+  attachment  String? // URL of uploaded file
+
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+// ==========================================
+// SYSTEM SETTINGS
+// ==========================================
+
+model CompanySettings {
+  id        String   @id @default("global")
+  logoUrl   String?
+  updatedAt DateTime @updatedAt
+}
+
+model EmailTemplate {
+  name      String   @id @unique // e.g. "WELCOME_EMAIL"
+  subject   String
+  bodyHtml  String   @db.Text
+  updatedAt DateTime @updatedAt
+}
+
+// ==========================================
+// ENUMS (Types)
+// ==========================================
+
+enum Role {
+  ADMIN
+  MANAGER
+  EMPLOYEE
+}
+
+enum AttendanceStatus {
+  PRESENT
+  ABSENT
+  HALF_DAY
+  LATE
+}
+
+enum LeaveType {
+  SICK
+  CASUAL
+  EARNED
+  UNPAID
+}
+
+enum LeaveStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum PayrollStatus {
+  PENDING
+  PAID
+  FAILED
+}
+
+enum JobStatus {
+  OPEN
+  CLOSED
+  DRAFT
+}
+
+enum CandidateStatus {
+  APPLIED
+  INTERVIEWING
+  OFFERED
+  HIRED
+  REJECTED
+}
+
+enum ActivityAction {
+  LOGIN
+  LOGOUT
+  PROFILE_UPDATE
+  PASSWORD_CHANGE
+  LEAVE_REQUEST
+  LEAVE_APPROVAL
+  LEAVE_REJECTION
+  ATTENDANCE_CHECKIN
+  ATTENDANCE_CHECKOUT
+  DOCUMENT_UPLOAD
+  DOCUMENT_DELETE
+  ROLE_CHANGE
+  OTHER
+}
